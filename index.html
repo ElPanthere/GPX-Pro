@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>GPX Pro – Planificateur & Éditeur</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b5cff">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <!-- Leaflet core -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Leaflet Draw -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css"/>
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <!-- Plugins / helpers -->
+  <script src="https://unpkg.com/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/togpx@0.5.5/togpx.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tokml@0.4.0/tokml.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet-gpx@1.7.0/dist/leaflet-gpx.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+  <!-- Elevation chart -->
+  <link rel="stylesheet" href="https://unpkg.com/@raruto/leaflet-elevation/dist/leaflet-elevation.css" />
+  <script src="https://unpkg.com/d3@7/dist/d3.min.js"></script>
+  <script src="https://unpkg.com/@raruto/leaflet-elevation/dist/leaflet-elevation.min.js"></script>
+  <!-- PDF export -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="appbar">
+    <div class="brand">
+      <button id="menuBtn" aria-label="Ouvrir le panneau">☰</button>
+      <h1>GPX Pro</h1>
+    </div>
+    <div class="actions">
+      <input type="file" id="gpxFile" accept=".gpx" hidden />
+      <button id="importBtn" title="Importer GPX">Importer</button>
+      <button id="exportGPX" title="Exporter GPX">GPX</button>
+      <button id="exportKML" title="Exporter KML">KML</button>
+      <button id="exportPDF" title="Exporter PDF">PDF</button>
+      <button id="undoBtn" title="Annuler (Ctrl+Z)">↶</button>
+      <button id="redoBtn" title="Rétablir (Ctrl+Y)">↷</button>
+      <button id="themeBtn" title="Basculer thème">🌙</button>
+    </div>
+  </header>
+
+  <div class="app">
+    <aside id="panel" class="panel">
+      <section class="card">
+        <h2>Fond & Services</h2>
+        <label class="row">
+          <span>Clé IGN</span>
+          <input id="ignKey" type="text" placeholder="clé Geoportail (WMTS)" />
+        </label>
+        <button id="useIgn">Activer fond IGN</button>
+
+        <label class="row">
+          <span>ORS Key</span>
+          <input id="orsKey" type="text" placeholder="OpenRouteService API key" />
+        </label>
+        <label class="row chk">
+          <input type="checkbox" id="snapToggle" />
+          <span>Snap aux sentiers (ORS)</span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Outils</h2>
+        <div class="tool-grid">
+          <button id="drawLine">Tracer</button>
+          <button id="addWP">Waypoint</button>
+          <button id="editBtn">Éditer</button>
+          <button id="delBtn">Supprimer</button>
+          <button id="elevBtn">Calculer D+/D−</button>
+          <button id="splitBtn">Découper par jours</button>
+        </div>
+        <label class="row">
+          <span>Objectif / jour</span>
+          <input id="stageKm" type="number" min="1" step="0.5" value="20" /> km
+        </label>
+        <label class="row">
+          <span>Autosauvegarde</span>
+          <button id="saveBtn">Sauver maintenant</button>
+          <button id="clearSave">Vider</button>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Statistiques</h2>
+        <div class="stats">
+          <div><strong>Distance:</strong> <span id="distance">0.00</span> km</div>
+          <div><strong>D+:</strong> <span id="ascent">0</span> m</div>
+          <div><strong>D−:</strong> <span id="descent">0</span> m</div>
+          <div><strong>Waypoints:</strong> <span id="wps">0</span></div>
+          <div><strong>ETA (Naismith):</strong> <span id="eta">0h00</span></div>
+          <div><strong>Étapes:</strong> <span id="stages">0</span></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Calques</h2>
+        <div id="layersList"></div>
+      </section>
+
+      <footer class="legal">
+        <small>© Toi – Données © OpenStreetMap, OpenTopoMap, IGN (clé). ORS pour routage. Utilisation selon CGU.</small>
+      </footer>
+    </aside>
+
+    <main id="mapWrap">
+      <div id="map" class="dropzone">
+        <div id="dropHint">Dépose un fichier GPX ici</div>
+      </div>
+      <div id="elev"></div>
+
+      <div class="fab">
+        <button id="fabDraw" title="Tracer">🛣️</button>
+        <button id="fabWP" title="Waypoint">📍</button>
+        <button id="fabEdit" title="Éditer">✏️</button>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+    }
+  </script>
+</body>
+</html>
